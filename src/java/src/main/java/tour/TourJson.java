@@ -2,6 +2,7 @@ package tour;
 
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
+import tour.Panorama.Upload;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -42,6 +43,23 @@ final class TourJson {
             return new TourWorkflow.Input(new Property(data.propertyId(), realtor),
                     new Operator(data.operatorId()),
                     data.rooms(), panoramas, data.tours(), data.scenes(), data.transitions(), data.versions());
+        }
+    }
+
+    List<Upload> readUploads(Path path) throws IOException {
+        try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            Upload[] files = gson.fromJson(reader, Upload[].class);
+            if (files == null || files.length == 0) {
+                throw new IllegalArgumentException("Список панорам пуст");
+            }
+            for (Upload file : files) {
+                if (file == null || file.fileName() == null || file.fileName().isBlank()
+                        || file.fileUri() == null || file.fileUri().isBlank()
+                        || (file.roomHint() != null && file.roomHint().isBlank())) {
+                    throw new IllegalArgumentException("Проверьте file_name, file_uri и room_hint в списке панорам");
+                }
+            }
+            return List.of(files);
         }
     }
 

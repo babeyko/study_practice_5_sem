@@ -14,12 +14,7 @@ final class TourWorkflow {
                 .filter(room -> Objects.equals(room.propertyId(), propertyId))
                 .toList();
         List<RoomMatcher.Suggestion> suggestions = matcher.suggest(input.panoramas(), roomsForProperty);
-        Map<Long, Long> roomByPanorama = new HashMap<>();
-        for (RoomMatcher.Suggestion suggestion : suggestions) {
-            if (suggestion.status().equals("suggested")) {
-                roomByPanorama.put(suggestion.panoramaId(), suggestion.roomId());
-            }
-        }
+        Map<Long, Long> roomByPanorama = selectedRooms(suggestions);
 
         Tour tour = Tour.draft(input.tours(), input.property(), input.operator());
         tour.loadScenes(input.panoramas(), input.scenes(), roomByPanorama);
@@ -27,6 +22,16 @@ final class TourWorkflow {
         Tour.Publication publication = tour.publish(input.scenes(), input.transitions(), input.panoramas(),
                 input.versions());
         return new Result(suggestions, tour.snapshot(), tour.scenes(), publication.validation(), publication.version());
+    }
+
+    static Map<Long, Long> selectedRooms(List<RoomMatcher.Suggestion> suggestions) {
+        Map<Long, Long> roomByPanorama = new HashMap<>();
+        for (RoomMatcher.Suggestion suggestion : suggestions) {
+            if (suggestion.status().equals("suggested")) {
+                roomByPanorama.put(suggestion.panoramaId(), suggestion.roomId());
+            }
+        }
+        return roomByPanorama;
     }
 
     record Input(Property property, Operator operator, List<Room> rooms, List<Panorama> panoramas,

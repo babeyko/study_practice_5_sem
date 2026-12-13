@@ -1,6 +1,9 @@
 package tour;
 
 abstract sealed class Panorama permits Panorama.Hinted, Panorama.FromFile {
+    record Upload(String fileName, String fileUri, String roomHint) {
+    }
+
     private final Long panoramaId;
     private final Long propertyId;
     private final String fileName;

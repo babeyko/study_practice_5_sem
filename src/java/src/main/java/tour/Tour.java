@@ -71,15 +71,23 @@ final class Tour {
         }
         long lastId = versions.stream().mapToLong(version -> idOrZero(version.versionId()))
                 .max().orElse(0);
-        long lastNumber = versions.stream().filter(version -> Objects.equals(version.tourId(), tourId))
-                .mapToLong(version -> idOrZero(version.versionNumber())).max().orElse(0);
-        long versionNumber = nextId(lastNumber);
-        String url = "https://example.invalid/tours/" + tourId + "/v/" + versionNumber;
+        long versionNumber = nextVersion(tourId, versions);
+        String url = versionUrl(tourId, versionNumber);
         String timestamp = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS).format(PUBLISHED_AT);
 
         TourVersion published = new TourVersion(nextId(lastId), tourId, versionNumber, url, timestamp);
         status = "published";
         return new Publication(validation, published);
+    }
+
+    static long nextVersion(long tourId, List<TourVersion> versions) {
+        long lastNumber = versions.stream().filter(version -> Objects.equals(version.tourId(), tourId))
+                .mapToLong(version -> idOrZero(version.versionNumber())).max().orElse(0);
+        return nextId(lastNumber);
+    }
+
+    static String versionUrl(long tourId, long versionNumber) {
+        return "https://example.invalid/tours/" + tourId + "/v/" + versionNumber;
     }
 
     Snapshot snapshot() {

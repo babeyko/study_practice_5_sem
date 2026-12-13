@@ -1,19 +1,123 @@
-# Виртуальный тур по объекту недвижимости · КТ3
+# Виртуальный тур по объекту недвижимости · КТ4
 
-Консольная Java-версия процедурного прототипа КТ2. Программа читает JSON, предлагает сопоставления панорам с помещениями, создаёт черновик и сцены, проверяет граф переходов и при успешной проверке записывает опубликованную версию тура в JSON. URL с доменом `example.invalid` используется для демонстрации.
+Оператор создаёт черновик, загружает описания панорам, связывает сцены и публикует тур. С ключом `--db` программа работает с PostgreSQL. Для сравнения с КТ2 и КТ3 сохранён файловый режим. Ссылки на домене `example.invalid` служат идентификаторами учебных публикаций.
 
-## Сборка и запуск
+## Сборка
 
-Нужны JDK 17 или новее и Apache Maven 3.9. Maven загружает Gson при первой сборке. Команды выполняются из папки `src/java`.
+Нужны JDK 17 или новее, Apache Maven 3.9 и PostgreSQL 16. Для команд ниже нужны PowerShell 7 и клиентские утилиты PostgreSQL в PATH. Сборка проверена на JDK 26.0.2.1, Maven 3.9.16 и PostgreSQL 16.16. Maven включает в JAR драйвер PostgreSQL JDBC 42.7.8 и Gson 2.13.2.
 
-```text
+Из корневой папки проекта перейдите в `src/java`. Все следующие команды выполняются из этой папки.
+
+```powershell
+Set-Location src/java
+java -version
+mvn -version
 mvn clean package
+java -jar target/virtual-tour.jar --db --help
+```
+
+## База данных
+
+Для уже настроенной базы переходите к подключению. Для новой установки в примере используется сервер на порту 5432. Если роль `tour_app` уже существует, пропустите `createuser`. При создании роли задайте пароль в диалоге. Команды создания роли и базы выполняются от имени администратора PostgreSQL.
+
+```powershell
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5432'
+$env:PGCLIENTENCODING = 'UTF8'
+$env:TOUR_DB_USER = 'tour_app'
+createuser -U postgres --pwprompt tour_app
+createdb -U postgres --maintenance-db=postgres -O tour_app -E UTF8 virtual_tour
+psql -X -U tour_app -d virtual_tour -v ON_ERROR_STOP=1 -f ../../db/schema.sql
+psql -X -U tour_app -d virtual_tour -v ON_ERROR_STOP=1 -f ../../db/seed.sql
+```
+
+Запускайте скрипты по одному в указанном порядке на пустой базе. При ошибке остановитесь и проверьте вывод. Для повторного прогона используйте другое имя пустой базы в командах создания, подключения и проверки. Повторно загружать `seed.sql` в заполненную базу нельзя.
+
+### Подключение
+
+В текущем окне PowerShell задайте параметры сервера и пароль роли. Для локального контейнера с пробросом порта 55432 замените 5432 на 55432.
+
+```powershell
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5432'
+$env:PGDATABASE = 'virtual_tour'
+$env:PGCLIENTENCODING = 'UTF8'
+$env:TOUR_DB_URL = "jdbc:postgresql://${env:PGHOST}:${env:PGPORT}/${env:PGDATABASE}"
+$env:TOUR_DB_USER = 'tour_app'
+$env:TOUR_DB_PASSWORD = Read-Host 'Пароль tour_app' -MaskInput
+java -jar target/virtual-tour.jar --db show 1
+```
+
+Для `show 1` ожидаются статус `published`, сцены 1, 2, 3, переходы 1 → 2 и 2 → 3 и версия 1. Команда `psql` запрашивает пароль отдельно. После работы удалите пароль из окружения командой `Remove-Item Env:TOUR_DB_PASSWORD`.
+
+## Проверка на демонстрационных данных
+
+Сначала проверьте подбор помещений. Команда `match` принимает ID объекта недвижимости.
+
+```powershell
+java -jar target/virtual-tour.jar --db match 101
+java -jar target/virtual-tour.jar --db match 202
+java -jar target/virtual-tour.jar --db match 303
+java -jar target/virtual-tour.jar --db match 404
+```
+
+| Объект | Ожидаемый результат |
+|---|---|
+| 101 | Для панорам 11, 12, 13 выбраны помещения 1, 2, 3 с оценками 3, 2, 2. |
+| 202 | Панораме 14 соответствует помещение 4 по имени файла. |
+| 303 | Для панорамы 15 два кабинета с ID 5 и 6. Для панорамы 16 совпадений нет. |
+| 404 | До импорта панорам нет. |
+
+### Сборка и публикация
+
+Укажите ID объекта 101 и оператора 7. На свежей базе черновик получит ID 4, сцены получат ID 7, 8, 9. При повторном запуске используйте фактические номера из вывода `draft` и `load`. Счётчики PostgreSQL могут пропускать номера после отката.
+
+```powershell
+java -jar target/virtual-tour.jar --db draft 101 7
+java -jar target/virtual-tour.jar --db load 4
+java -jar target/virtual-tour.jar --db link 4 7 8 "В гостиную"
+java -jar target/virtual-tour.jar --db link 4 8 9 "В спальню"
+java -jar target/virtual-tour.jar --db check 4
+java -jar target/virtual-tour.jar --db publish 4
+java -jar target/virtual-tour.jar --db show 4
+```
+
+При загрузке программа берёт панорамы объекта в порядке их ID. Первая сцена становится стартовой. Для однозначных совпадений заполняется `room_id`. Переходы направленные. Команда `link` принимает номер тура, ID исходной и целевой сцены и подпись.
+
+Ожидаемая ссылка — `https://example.invalid/tours/4/v/1`. Каждый запуск открывает новое соединение. Команда `show 4` должна вернуть сохранённую версию и статус `published`. Повторная публикация создаст версию 2. Добавление сцен и переходов разрешено только в черновике.
+
+### Импорт нового комплекта
+
+```powershell
+java -jar target/virtual-tour.jar --db draft 404 7
+java -jar target/virtual-tour.jar --db load 5 example_panoramas.json
+java -jar target/virtual-tour.jar --db show 5
+```
+
+После предыдущего примера тур 5 получит две сцены без выбранных помещений. В файле передаётся массив описаний панорам. Обязательны непустые `file_name` и `file_uri`, подсказка `room_hint` необязательна. Прототип хранит пути к изображениям и проверяет метаданные. Содержимое JPEG не загружается. Для проверки отката на отдельном пустом черновике передайте в одной загрузке две записи с одним новым URI. В базе не должно остаться ни первой панорамы из этой пары, ни сцен черновика.
+
+### Проверка ошибок и сверка с SQL
+
+```powershell
+java -jar target/virtual-tour.jar --db check 2
+java -jar target/virtual-tour.jar --db publish 3
+java -jar target/virtual-tour.jar --db show 3
+psql -X -U tour_app -v ON_ERROR_STOP=1 -f ../../db/queries.sql
+```
+
+Тур 2 из одной сцены проходит проверку без переходов. Для тура 3 ожидается код выхода 2 и сообщение о недостижимой сцене 6. В запросе № 5 у тура 3 из двух сцен доступна одна. В запросе № 6 он остаётся черновиком без версии. Для успешно опубликованного тура 4 видны номер версии и URL.
+
+`DatabaseCommand` разбирает параметры и управляет транзакцией одной команды. `DatabaseWorkflow` проверяет состояние тура и вызывает алгоритмы КТ3. `TourRepository` выполняет запросы JDBC с параметрами. Импорт панорам и создание сцен фиксируются вместе. Перед выпуском версии программа блокирует строку тура, проверяет граф и сохраняет версию вместе со статусом.
+
+## Файловый режим КТ3
+
+```powershell
 java -jar target/virtual-tour.jar --input example_input.json --output result.json
 ```
 
 Без параметров программа читает `example_input.json` и пишет в `result.json` в текущей папке. Оба файла используют UTF‑8. Ключ `--help` выводит подсказку.
 
-## Демонстрационный пример
+### Демонстрационный пример
 
 В `example_input.json` есть три помещения, три панорамы и переходы `1 → 2 → 3`. Ожидаемый вывод:
 

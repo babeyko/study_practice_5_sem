@@ -20,6 +20,10 @@ public final class Main {
     }
 
     private static void run(String[] args) throws IOException {
+        if (args.length > 0 && args[0].equals("--db")) {
+            DatabaseCommand.run(args);
+            return;
+        }
         String input = "example_input.json";
         String output = "result.json";
 
@@ -28,6 +32,7 @@ public final class Main {
             String option = parts[0];
             if (args[i].equals("-h") || args[i].equals("--help")) {
                 System.out.println("Запуск: java -jar target/virtual-tour.jar [--input файл.json] [--output файл.json]");
+                System.out.println(DatabaseCommand.HELP);
                 return;
             }
             if (!option.equals("--input") && !option.equals("--output")) {

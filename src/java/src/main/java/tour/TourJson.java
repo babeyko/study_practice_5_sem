@@ -2,16 +2,17 @@ package tour;
 
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
-import tour.Panorama.Upload;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
+import tour.Panorama.Upload;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 final class TourJson {
@@ -48,19 +49,31 @@ final class TourJson {
 
     List<Upload> readUploads(Path path) throws IOException {
         try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            Upload[] files = gson.fromJson(reader, Upload[].class);
-            if (files == null || files.length == 0) {
-                throw new IllegalArgumentException("Список панорам пуст");
+            JsonElement input = gson.fromJson(reader, JsonElement.class);
+            if (input == null || !input.isJsonArray() || input.getAsJsonArray().isEmpty()) {
+                throw new IllegalArgumentException("Ожидается непустой массив описаний панорам");
             }
-            for (Upload file : files) {
-                if (file == null || file.fileName() == null || file.fileName().isBlank()
-                        || file.fileUri() == null || file.fileUri().isBlank()
-                        || (file.roomHint() != null && file.roomHint().isBlank())) {
-                    throw new IllegalArgumentException("Проверьте file_name, file_uri и room_hint в списке панорам");
+            List<Upload> files = new ArrayList<>();
+            for (JsonElement entry : input.getAsJsonArray()) {
+                if (!entry.isJsonObject()) {
+                    throw new IllegalArgumentException("Каждое описание панорамы должно быть объектом JSON");
                 }
+                JsonObject file = entry.getAsJsonObject();
+                String hint = file.has("room_hint") && !file.get("room_hint").isJsonNull()
+                        ? textField(file, "room_hint") : null;
+                files.add(new Upload(textField(file, "file_name"), textField(file, "file_uri"), hint));
             }
-            return List.of(files);
+            return List.copyOf(files);
         }
+    }
+
+    private static String textField(JsonObject file, String name) {
+        JsonElement value = file.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                || value.getAsString().isBlank()) {
+            throw new IllegalArgumentException("Поле " + name + " должно быть непустой строкой");
+        }
+        return value.getAsString();
     }
 
     void write(Path path, TourWorkflow.Result result) throws IOException {
